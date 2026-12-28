@@ -151,6 +151,13 @@ def _ensure_browser(env: dict, timeout_s: float = 15.0) -> Optional[str]:
         user_data_dir = Path(launch["user_data_dir"])
         if not executable.is_file():
             return f"Configured Chrome executable does not exist: {executable}"
+        port = urllib.parse.urlparse(cdp_url).port
+        if port != 9222:
+            from .linux_instance import start
+            try:
+                return start(port, launch, lambda: _cdp_ready(cdp_url) is None, timeout_s)
+            except (OSError, KeyError, ValueError, subprocess.SubprocessError) as exc:
+                return f'Cannot start additional Chrome: {exc}'
         if not user_data_dir.is_dir():
             return f"Managed Chrome profile root does not exist: {user_data_dir}"
         try:
@@ -439,7 +446,7 @@ def _touch_linux_activity() -> None:
 
 
 @contextlib.contextmanager
-def _linux_activity_lock():
+def _linux_activity_lock(cdp_url):
     """Prevent the existing idle timer from stopping Chrome during browser_exec."""
     if not sys.platform.startswith("linux"):
         yield
@@ -447,15 +454,18 @@ def _linux_activity_lock():
     import fcntl
 
     runtime = Path("/run/hermes-browser")
+    port = urllib.parse.urlparse(cdp_url).port
+    if port != 9222:
+        runtime /= str(port)
     runtime.mkdir(parents=True, exist_ok=True)
     lock_path = runtime / "activity.lock"
     with lock_path.open("a+b") as handle:
         fcntl.flock(handle.fileno(), fcntl.LOCK_SH)
-        _touch_linux_activity()
+        (runtime / "last-activity").touch()
         try:
             yield
         finally:
-            _touch_linux_activity()
+            (runtime / "last-activity").touch()
             fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
 
@@ -676,7 +686,7 @@ def handle_browser_exec(args: dict, **kwargs):
         popen_extra["startupinfo"] = startup
 
     try:
-        with _linux_activity_lock():
+        with _linux_activity_lock(cdp_url):
             error = _ensure_browser(env)
             if error:
                 return _json_error(error)

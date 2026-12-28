@@ -109,7 +109,18 @@ browser:
 
 Remove or clear `public_url` to disable new shares. The old `enabled` flag is ignored: remove any dormant URL before upgrading. Revoke active shares separately. Proxy `/access/*` unchanged, including WebSocket upgrades, to `127.0.0.1:6080` (optional `port` override). Preserve Host and Origin; disable path logging. Never expose CDP. Retire any legacy listener on that port before migration.
 
-Profiles under one OS account share the listener. Give each independent Chrome a distinct loopback `browser.cdp_url` and `user_data_dir`. The existing Linux systemd launcher starts only the primary Chrome on 9222; additional instances must already be running. Do not share a Chrome between owners: a viewer can switch tabs within its browser.
+Profiles under one OS account share the listener. Give each independent Chrome a distinct loopback `browser.cdp_url` and `user_data_dir`. On Linux, port 9222 uses the primary systemd stack. For each additional Hermes profile set a unique port and a dedicated directory, for example:
+
+```yaml
+browser:
+  cdp_url: http://127.0.0.1:9223
+  harness:
+    executable: /usr/bin/google-chrome-stable
+    user_data_dir: /var/lib/hermes-browser/second
+    profile_directory: Default
+```
+
+On first use Browsered starts a transient systemd service with its own Xvfb and Chrome under `hermes-browser`. Install the updated Linux host payload for independent idle cleanup. Keep the primary profile registry separate from these directories. These instances share an OS account; they are not a security boundary. Do not share a Chrome between owners: a viewer can switch tabs within its browser.
 
 Use `remote_handoff()` last. In a new task call `revoke_remote(id)` then `resume_tab(id)`. Access lasts up to ten minutes, tab custody fifteen. Browserface is prepared from the updated plugin on the next share. Finish active shares before updating.
 

@@ -18,8 +18,9 @@ const proxy=createServer({cert:readFileSync(cert),key:readFileSync(key)},s=>{
 const browser=await chromium.launch(chrome), owner=await browser.newContext({ignoreHTTPSErrors:true});
 const sessions=[];
 try {
- for(const port of [19222,19223]) {
-  const context=await chromium.launchPersistentContext(join(root,'chrome'+port),{...chrome,args:[...chrome.args,`--remote-debugging-port=${port}`]});
+ const managed=process.env.TEST_MANAGED_CHROME==='1';
+ for(const port of managed?[9222,9223]:[19222,19223]) {
+  const context=managed?(await chromium.connectOverCDP(`http://127.0.0.1:${port}`)).contexts()[0]:await chromium.launchPersistentContext(join(root,'chrome'+port),{...chrome,args:[...chrome.args,`--remote-debugging-port=${port}`]});
   const url=`http://127.0.0.1:${port}`;
   const home=join(root,'home'+port);mkdirSync(home);
   const env={...process.env,BH_HOME:home,BH_RUNTIME_DIR_SHARED:'1',BH_TMP_DIR_SHARED:'1',BH_RUNTIME_DIR:home,BH_TMP_DIR:home,BU_CDP_URL:url,BU_NAME:'test'+port,BH_PERSIST_TARGETS:'1',BH_VERIFIED_WS:(await (await fetch(url+'/json/version')).json()).webSocketDebuggerUrl};
@@ -59,14 +60,15 @@ resume_tab('${share.handoff_id}')
 print(js("document.querySelector('input').value"))`);
   assert.equal(value,'Test'+port);await new Promise(r=>setTimeout(r,350));
   assert.ok(sessions.find(s=>s.port===port).closed);
-  if(port===19222)assert.equal(sessions[1].closed,undefined);
+  if(port===sessions[0].port)assert.equal(sessions[1].closed,undefined);
   console.log(port,'click, input, revoke, socket closed, resume PASS');
  }
 } finally {
  for(const s of sessions){
   if(!s.closed)try{s.run(`print(revoke_remote('${s.share.handoff_id}'))`)}catch{}
   for(const name of ['test','resume'])spawnSync(python,['-m','browsered.run','--reload'],{env:{...s.env,BU_NAME:name+s.port},timeout:6000});
-  await s.context.close();
+  if(process.env.TEST_MANAGED_CHROME!=='1')await s.context.close();
+  else await s.context.browser().close();
  }
  await browser.close();proxy.close();try{rmSync(root,{recursive:true,force:true,maxRetries:5})}catch(e){console.warn('cleanup',e.code)}
 }
