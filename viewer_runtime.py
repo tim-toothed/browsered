@@ -21,7 +21,8 @@ def _compatible(node):
 
 def _managed_node(install=False):
     try:
-        from pm import ensure, installed_package
+        from pm import installed_package
+        from pm.install import ensure
     except ImportError:
         import json
         hermes = shutil.which('hermes')

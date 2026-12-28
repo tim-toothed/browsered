@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install the Windows host contract for Browsered 1.5.3.
+"""Install the Windows host contract for Browsered 1.5.4.
 
 Run this script from an already installed and enabled browsered plugin
 checkout. It configures one managed Chrome profile on loopback CDP, updates
@@ -28,7 +28,7 @@ from pathlib import Path, PureWindowsPath
 
 from chrome_setup import resolve_chrome
 
-PLUGIN_VERSION = "1.5.3"
+PLUGIN_VERSION = "1.5.4"
 RUNTIME_VERSION = "0.1.9"
 CDP_HOST = "127.0.0.1"
 DEFAULT_CDP_PORT = 9222

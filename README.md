@@ -4,6 +4,10 @@
 
 Give Hermes Agent a persistent Google Chrome browser you can access remotely, even on a headless Linux server.
 
+## What changed in 1.5.4
+
+Remote Access now ships with Browsered on Windows and Linux. Multiple profiles can share one listener. Linux starts additional Chrome instances on demand and shuts down idle instances independently. Browserface prefers Hermes Node.js and can install it through Hermes PM when needed.
+
 ## What changed in 1.5.3
 
 `capture_screenshot()` now reports its file directly to the plugin. Large browser output can no longer stall the Gateway during screenshot detection. Printing a file path alone no longer attaches an image.

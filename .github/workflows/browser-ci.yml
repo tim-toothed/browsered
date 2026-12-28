@@ -55,6 +55,12 @@ jobs:
           path: candidate/browsered
           fetch-depth: 0
           persist-credentials: false
+      - name: Cold-install Node and prepare Browserface
+        if: matrix.hermes.version == '1.0.0'
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+          PYTHONUTF8: '1'
+        run: python candidate/browsered/ci/node-cold.py
       - name: Install profile probe YAML dependency
         run: uv pip install --python python pyyaml==6.0.5
       - name: Install, enable, update, disable, re-enable and remove
