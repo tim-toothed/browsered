@@ -437,6 +437,9 @@ def capture_screenshot(path=None, full=False, max_dim=None):
         if max(img.size) > max_dim:
             img.thumbnail((max_dim, max_dim))
             img.save(path)
+    receipt = os.environ.get("BH_SCREENSHOT_RECEIPT")
+    if receipt:
+        Path(receipt).write_text(json.dumps(os.path.abspath(path)), encoding="utf-8")
     return path
 
 

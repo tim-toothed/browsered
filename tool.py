@@ -33,9 +33,6 @@ _MAX_TIMEOUT_S = 1800
 _STDERR_CAP_CHARS = 4000
 _SESSION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 _URL_RE = re.compile(r"https?://[^\s'\"\\)]+", re.IGNORECASE)
-_IMAGE_PATH_RE = re.compile(
-    r"((?:[A-Za-z]:[\\/]|/)[^\s\"']+?\.(?:png|jpe?g|webp))", re.IGNORECASE
-)
 _PLUGIN_DIR = Path(__file__).resolve().parent
 _STATE_VERSION = "plugin-1.5.2-runtime-0.1.9-host"
 
@@ -545,16 +542,6 @@ def _workspace_path(name: str) -> Path:
     return root.resolve() / name
 
 
-def _find_screenshot(stdout: str, since: float) -> Optional[str]:
-    for path in reversed(_IMAGE_PATH_RE.findall(stdout or "")):
-        try:
-            if os.path.isfile(path) and os.path.getmtime(path) >= since - 1:
-                return path
-        except OSError:
-            continue
-    return None
-
-
 def _screenshot_url(path: str) -> str:
     """Keep small captures lossless; bound the inline payload without editing the file."""
     from PIL import Image
@@ -679,7 +666,6 @@ def handle_browser_exec(args: dict, **kwargs):
         startup.wShowWindow = subprocess.SW_HIDE
         popen_extra["startupinfo"] = startup
 
-    started = time.time()
     try:
         with _linux_activity_lock():
             error = _ensure_browser(env)
@@ -695,18 +681,30 @@ def handle_browser_exec(args: dict, **kwargs):
             error = _ensure_extensions(env)
             if error:
                 return _json_error(error)
-            process = subprocess.run(
-                command,
-                input=code,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=timeout,
-                env=env,
-                cwd=str(_PLUGIN_DIR),
-                **popen_extra,
-            )
+            # Private per invocation, even for overlapping calls in one task.
+            with tempfile.TemporaryDirectory(dir=workspace) as mailbox:
+                receipt = Path(mailbox) / "screenshot.json"
+                env["BH_SCREENSHOT_RECEIPT"] = str(receipt)
+                process = subprocess.run(
+                    command,
+                    input=code,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=timeout,
+                    env=env,
+                    cwd=str(_PLUGIN_DIR),
+                    **popen_extra,
+                )
+                screenshot = None
+                if receipt.is_file():
+                    try:
+                        path = json.loads(receipt.read_text(encoding="utf-8"))
+                        if isinstance(path, str) and os.path.isabs(path) and os.path.isfile(path):
+                            screenshot = path
+                    except (OSError, ValueError):
+                        logger.warning("Unreadable Browsered screenshot receipt")
     except subprocess.TimeoutExpired:
         endpoint = _task_daemon_endpoint(env, env["BU_NAME"])
         try:
@@ -733,7 +731,6 @@ def handle_browser_exec(args: dict, **kwargs):
         result["stderr"] = stderr[:_STDERR_CAP_CHARS] + (
             "\n… (stderr truncated)" if len(stderr) > _STDERR_CAP_CHARS else ""
         )
-    screenshot = _find_screenshot(process.stdout, started)
     if screenshot:
         result["screenshot_path"] = screenshot
         native = _native_screenshot(result, screenshot)
