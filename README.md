@@ -98,7 +98,7 @@ python .\install-browser-windows.py
 
 ### Remote Access on Windows and Linux
 
-The plugin prepares its bundled Browserface on demand. Install Node.js 20+ on PATH for the Hermes account. No npm, separate viewer installer or permanent broker is needed. Example Hermes config:
+The plugin prepares its bundled Browserface on demand. Browsered prefers Node.js 20+ from Hermes PM, then searches PATH. If neither works, it requests Node.js from Hermes PM. No npm, separate viewer installer or permanent broker is needed. Example Hermes config:
 
 ```yaml
 browser:

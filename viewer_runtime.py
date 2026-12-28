@@ -9,11 +9,48 @@ from viewer_bundle import DIGEST, unpack
 ROOT = Path(__file__).resolve().parent
 
 
+def _compatible(node):
+    if not node:
+        return False
+    try:
+        version = subprocess.check_output([node, '--version'], timeout=5)
+        return int(version.strip().lstrip(b'v').split(b'.')[0]) >= 20
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return False
+
+
+def _managed_node(install=False):
+    try:
+        from pm import ensure, installed_package
+    except ImportError:
+        import json
+        hermes = shutil.which('hermes')
+        if not hermes:
+            return None
+        if install:
+            subprocess.run([hermes, 'pm', 'install', 'node'], check=True, stdout=subprocess.DEVNULL)
+        env = json.loads(subprocess.check_output([hermes, 'pm', 'env', 'node'], timeout=20))
+        return shutil.which('node', path=env['PATH']) if env.get('PATH') else None
+    if install:
+        ensure('node', explicit=True)
+    package = installed_package('node', allow_outdated=not install)
+    return str(package.binary) if package and package.binary else None
+
+
 def node_path():
+    try:
+        node = _managed_node()
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
+        node = None
+    if _compatible(node):
+        return node
     node = shutil.which('node')
-    if not node or int(subprocess.check_output([node,'-p','process.versions.node.split(".")[0]'])) < 20:
-        raise RuntimeError('Remote Access requires Node.js 20+')
-    return node
+    if _compatible(node):
+        return node
+    node = _managed_node(install=True)
+    if _compatible(node):
+        return node
+    raise RuntimeError('Remote Access requires Node.js 20+ or Hermes PM')
 
 
 def configure(home, args):
