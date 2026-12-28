@@ -1,10 +1,9 @@
-"""One on-demand, owner-only Browserface session per configured port."""
+"""On-demand Browserface session bound to the verified browser."""
 import json
 import os
 from pathlib import Path
 import secrets
 import subprocess
-import sys
 import time
 import re
 from urllib.parse import urlparse, urlsplit
@@ -13,14 +12,10 @@ from . import handoff, _ipc
 
 
 def settings():
-    if sys.platform != 'win32':
-        raise RuntimeError('Windows viewer only')
-    config = Path(os.environ['BH_HOME']).parents[2] / 'browsered-remote/settings.json'
-    if not config.is_file():
-        raise RuntimeError('Optional Remote Access is disabled; local handoff is available')
-    cfg = json.loads(config.read_text())
+    from viewer_runtime import node_path
+    cfg = {}
     remote = json.loads(os.environ.get('BH_REMOTE_ACCESS', '{}'))
-    if remote.get('enabled') is not True:
+    if not remote.get('public_url'):
         raise RuntimeError('Remote Access disabled; local handoff is available')
     base = remote.get('public_url', '')
     if not isinstance(base, str) or not re.fullmatch(r'https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?/?', base):
@@ -33,11 +28,15 @@ def settings():
         raise ValueError('Invalid or conflicting remote port')
     cfg['port'] = port
     cfg['base'] = 'https://' + url.hostname + (f':{url.port}' if url.port not in (443, None) else '')
-    return config, cfg
+    cfg['node'] = node_path()
+    return cfg
 
 
 def share(key):
-    config, cfg = settings()
+    from viewer_runtime import prepare
+    cfg = settings()
+    home = Path(os.environ['BH_HOME'])
+    script = prepare(home / 'viewer', cfg['node'])
     data = handoff.read(key)
     path = handoff.location(key)
     lock = path.with_suffix('.shared')
@@ -50,14 +49,14 @@ def share(key):
         raise RuntimeError('Handoff expiring')
     route = '/access/' + secrets.token_urlsafe(32)
     otp = f'{secrets.randbelow(1000000):06d}'
-    script = config.parent / cfg['viewer'] / 'dist/server/gate.mjs'
+
     payload = dict(base=cfg['base'], port=cfg['port'], ws=ws, target=data['target'],
-                   lock=str(lock), ready=str(ready), config=str(config), path=route,
+                   lock=str(lock), ready=str(ready), config=str(script), path=route,
                    otp=otp, until=int(until*1000))
     path.rename(lock)
     proc = None
     try:
-        proc = subprocess.Popen([cfg['node'], str(script)], cwd=config.parent,
+        proc = subprocess.Popen([cfg['node'], str(script)], cwd=script.parent,
             stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             **_ipc.spawn_kwargs())
         with proc.stdin:
@@ -78,12 +77,13 @@ def share(key):
 
 
 def revoke(key):
-    if sys.platform != 'win32':
-        raise RuntimeError('Windows viewer only')
     path = handoff.location(key)
     lock = path.with_suffix('.shared')
     ready = path.with_suffix('.ready')
     if lock.exists():
+        data = json.loads(lock.read_text())
+        if data['home'] != os.environ['BH_HOME'] or data['endpoint'] != handoff.endpoint():
+            raise ValueError('Wrong browser or profile')
         stop = path.with_suffix('.stop')
         stop.touch()
         deadline = time.monotonic()+4

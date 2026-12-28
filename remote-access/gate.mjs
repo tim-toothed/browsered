@@ -3,7 +3,7 @@ import {randomBytes} from 'node:crypto';
 import {createInterface} from 'node:readline';
 
 const input = createInterface({input: process.stdin});
-const cookie = '__Host-bh=' + randomBytes(32).toString('hex');
+const cookie = '__Secure-bh=' + randomBytes(32).toString('hex');
 const html = readFileSync(new URL('./otp.html',import.meta.url),'utf8');
 let cfg, used=false, attempts=0;
 function alive() {
@@ -14,6 +14,7 @@ function valid(req) {
     req.headers.cookie?.split(/;\s*/).includes(cookie);
 }
 export const gate = {
+  wsPath() { return cfg.path+'/ws'; },
   socket({req}) { return valid(req) && req.headers.origin===cfg.base; },
   http(req,res) {
     res.setHeader('Cache-Control','no-store');
@@ -23,6 +24,8 @@ export const gate = {
     if (!alive() || req.headers.host!==cfg.host) return deny(403);
     if (req.url!==cfg.path) {
       if (!valid(req) || (req.method!=='GET' && req.headers.origin!==cfg.base)) return deny(403);
+      if (!req.url.startsWith(cfg.path+'/')) return deny(403);
+      req.url=req.url.slice(cfg.path.length);
       return true;
     }
     if (used || attempts>=5) return deny(410);
@@ -37,9 +40,9 @@ export const gate = {
         attempts++;
         if (new URLSearchParams(body).get('otp')!==cfg.otp) return deny(401);
         used=true;
-        res.setHeader('Set-Cookie',cookie+'; Secure; HttpOnly; SameSite=Strict; Path=/');
+        res.setHeader('Set-Cookie',cookie+'; Secure; HttpOnly; SameSite=Strict; Path='+cfg.path+'/');
         res.setHeader('Content-Type','application/json');
-        res.end('{"location":"/"}');
+        res.end(JSON.stringify({location:cfg.path+'/'}));
       });
     } else return deny(403);
     return false;
@@ -51,7 +54,9 @@ input.once('line', async line=>{
   cfg.host=new URL(cfg.base).host;
   setInterval(()=>{if(!alive()) process.exit(0);},200);
   const {startBridge}=await import('./protected.js');
-  await startBridge({target:cfg.ws,targetId:cfg.target,listenHost:'127.0.0.1',listenPort:cfg.port,maxFps:30});
+  const bridge=await startBridge({target:cfg.ws,targetId:cfg.target,listenHost:'127.0.0.1',listenPort:0,maxFps:30});
+  const {register}=await import('./router.mjs');
+  await register(cfg,bridge.port);
   process.on('exit',()=>rmSync(cfg.ready,{force:true}));
   writeFileSync(cfg.ready,'OK',{flag:'wx'});
 });

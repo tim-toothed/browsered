@@ -11,7 +11,7 @@ config_schema:
   user_data_dir: {type: str, description: Dedicated Chrome user data root.}
   profile_directory: {type: str, description: Chrome profile directory within that root.}
   extensions: {type: list, description: Managed unpacked extension records.}
-  remote_access: {type: dict, description: Optional viewer settings (enabled / public_url / port).}
+  remote_access: {type: dict, description: Optional viewer settings (public_url / port).}
 platforms:
   - windows
   - linux

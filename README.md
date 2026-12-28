@@ -36,9 +36,9 @@ hermes plugins enable browsered --allow-tool-override
 hermes plugins list --plain --no-bundled
 ```
 
-Confirm `browsered` is enabled. Run the host installer below from the installed plugin directory. On Windows, add `--remote-access` for Browserface. On Linux, follow [Remote Access](#optional-remote-access-on-linux) after host setup if you need temporary links.
+Confirm `browsered` is enabled. Run the host installer below from the installed plugin directory. For links see [Remote Access](#remote-access-on-windows-and-linux).
 
-**Upgrading Browser Harness?** Follow [migration](#migration-from-browser-harness-151) before enabling Browsered. Linux migration stops the legacy standalone broker. Restore Remote Access in the same maintenance window, review the routes in `remote-access/browsered.Caddyfile` and verify OTP, viewer control and revocation before resuming work.
+**Upgrading Browser Harness?** Follow [migration](#migration-from-browser-harness-151) before enabling Browsered. Linux migration stops the legacy standalone broker. Restore Remote Access in the same maintenance window, proxy `/access/*` to the plugin and verify OTP, viewer control and revocation before resuming work.
 
 The plugin registers `browsered:operations` directly with Hermes. No separate skill installation is required. Linux host setup stores the writable registry in `$HERMES_HOME/data/browsered/browser-profiles.json`. The old `skills/browser-harness/browser-profiles.json` remains readable before setup and on Windows.
 
@@ -48,7 +48,7 @@ The plugin registers `browsered:operations` directly with Hermes. No separate sk
 |---|---|
 | `install-browser-linux.sh` | Chrome, display environment and Browsered host integration on Debian/Ubuntu amd64 with systemd |
 | `install-browser-windows.py` | Windows host integration with Chrome discovery and optional installation |
-| `remote-access/install-remote-access.py` | Temporary OTP-protected browser access through our Browserface fork |
+| `remote-access/install-remote-access.py` | Legacy standalone deployment only |
 | `installer/lib.py` | Shared implementation used by the component installers; not an installation command |
 
 Target: Hermes Agent >=0.23.0 on Windows or Linux. Stock 1.0.0 rejects the built-in tool name overrides during catalog validation. This checkout requires explicit override support and is not a catalog release.
@@ -57,7 +57,7 @@ Browsered executes Python on the host as the Hermes user. Enable it only for tru
 
 Host setup runs system commands, including package installation and Linux service configuration. Missing Chrome is downloaded from dl.google.com with a pinned SHA-256 (also Authenticode on Windows). When Google replaces the package, install Chrome manually and retry. Optional viewer setup verifies and extracts the bundled Browserface ZIP. CI rebuilds it from pinned source and compares the bytes. Browser commands require no separate uv installation.
 
-`plugins.entries.browsered.settings` accepts `name` (fallback: `agent`), `executable`, `user_data_dir`, `profile_directory` (fallback: `Default`), `extensions` (list), and `remote_access` (object: `enabled`, `public_url`, `port`). Each supplied key replaces the corresponding `browser.harness` key as a whole. Leave installer-managed paths in `browser.harness` unless you also update the host launcher. `browser.cdp_url` stays shared with Hermes.
+`plugins.entries.browsered.settings` accepts `name` (fallback: `agent`), `executable`, `user_data_dir`, `profile_directory` (fallback: `Default`), `extensions` (list), and `remote_access` (object: `public_url`, `port`). Each supplied key replaces the corresponding `browser.harness` key as a whole. Leave installer-managed paths in `browser.harness` unless you also update the host launcher. `browser.cdp_url` stays shared with Hermes.
 
 Run from a complete repository checkout. Component scripts import `installer/lib.py` and copy their adjacent payloads; downloading one script alone is insufficient.
 
@@ -96,37 +96,22 @@ Run as your regular user. Setup checks standard Chrome paths and App Paths in th
 python .\install-browser-windows.py
 ```
 
-Add `--remote-access` to install Browserface (Node.js 20+, no npm required). Local automation does not require Node.js. Existing values survive reinstall. In Hermes `config.yaml`:
+### Remote Access on Windows and Linux
+
+The plugin prepares its bundled Browserface on demand. Install Node.js 20+ on PATH for the Hermes account. No npm, separate viewer installer or permanent broker is needed. Example Hermes config:
 
 ```yaml
 browser:
   harness:
     remote_access:
-      enabled: true
-      public_url: ""
-      port: 6080
+      public_url: https://browser.example.com
 ```
 
-Set `public_url` to a dedicated HTTPS origin before sharing. Set `enabled: false` to prevent new shares. Revoke active links separately.
+Remove or clear `public_url` to disable new shares. The old `enabled` flag is ignored: remove any dormant URL before upgrading. Revoke active shares separately. Proxy `/access/*` unchanged, including WebSocket upgrades, to `127.0.0.1:6080` (optional `port` override). Preserve Host and Origin; disable path logging. Never expose CDP. Retire any legacy listener on that port before migration.
 
-Separately proxy the dedicated HTTPS origin (optional external port, no path) including `/ws` to `127.0.0.1:6080`, preserving Host, Origin and upgrades. Disable sensitive path logs. Never publish CDP. Share privately with the owner only: the viewer starts on the parked tab and can control other managed profile tabs. One link per port. `remote_handoff()` opens access for ten minutes. Use `revoke_remote(id)` before `resume_tab(id)` within fifteen minutes.
+Profiles under one OS account share the listener. Give each independent Chrome a distinct loopback `browser.cdp_url` and `user_data_dir`. The existing Linux systemd launcher starts only the primary Chrome on 9222; additional instances must already be running. Do not share a Chrome between owners: a viewer can switch tabs within its browser.
 
- Reload Hermes through its normal launcher, start a new chat and exercise `browser_exec` against `https://example.com`. Existing chats can retain the old tool set.
-
-### Optional Remote Access on Linux
-
-The installer requires root, `/root/.hermes`, the Browsered Chrome service and Python 3 with xz support. It uses `/usr/bin/node` (20+) or downloads a SHA-256-pinned private Node.js runtime on amd64 without replacing system Node.js. Configure an existing HTTPS reverse proxy for the broker and browser-view routes before external use. HTTPS/certificate provisioning is maintained separately from this repository.
-
-```bash
-sudo python3 remote-access/install-remote-access.py install --target-hostname "$(hostname)" --public-host YOUR_PUBLIC_IP_OR_DOMAIN --confirm-install
-sudo python3 remote-access/install-remote-access.py check --target-hostname "$(hostname)" --public-host YOUR_PUBLIC_IP_OR_DOMAIN
-```
-
-A component check verifies local readiness. End-to-end acceptance requires opening the HTTPS link from another device, entering OTP, interacting with Chrome and revoking access.
-
-### Current test-branch status
-
-Remote Access installs a pinned build of [our Browserface fork](https://github.com/tim-toothed/browserface). Its Linux build has been exercised in a container; the full Linux HTTPS/OTP/viewer/revocation installation still needs a target-node run. The Windows native-dialog bridge is not a Linux accessibility bridge.
+Use `remote_handoff()` last. In a new task call `revoke_remote(id)` then `resume_tab(id)`. Access lasts up to ten minutes, tab custody fifteen. Browserface is prepared from the updated plugin on the next share. Finish active shares before updating.
 
 ## Plugin lifecycle
 
@@ -134,7 +119,7 @@ Finish browser tasks and revoke temporary shares first. Run commands in the same
 
 ### Update
 
-For a branch-tracking Git install run `hermes plugins update browsered`. Review any new capability request. Check the installed revision with `git -C "<plugin-directory>" rev-parse HEAD`; the version string can stay unchanged. Verify the browser opens a page. Updating plugin files does not reinstall host services, Chrome or the viewer.
+For a branch-tracking Git install run `hermes plugins update browsered`. Review any new capability request. Check the installed revision with `git -C "<plugin-directory>" rev-parse HEAD`; the version string can stay unchanged. Verify the browser opens a page. Updating plugin files does not reinstall host services or Chrome.
 
 ### Disable and resume
 
@@ -146,7 +131,7 @@ Disable first, then run `hermes plugins remove browsered`. Check that the plugin
 
 ## Remote access
 
-Browsered automation and the human viewer use the same managed Chrome. The broker supplies temporary HTTPS links and OTP authentication; Browserface supplies the interactive page view. Credential intake and HTTPS provisioning are separate projects.
+Browsered automation and the human viewer use the same managed Chrome. The plugin supplies temporary HTTPS links and OTP authentication; Browserface supplies the interactive page view. Credential intake and HTTPS provisioning are separate projects.
 
 ## Platform support
 

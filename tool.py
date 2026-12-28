@@ -211,12 +211,22 @@ def _ensure_browser(env: dict, timeout_s: float = 15.0) -> Optional[str]:
         task_name = r"\Browsered\Browsered Chrome"
         if schtasks:
             query = subprocess.run(
-                [schtasks, "/Query", "/TN", task_name],
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
+                [schtasks, "/Query", "/TN", task_name, "/XML"],
+                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             )
-            if query.returncode == 0:
+            # The host logon task can belong to another Hermes profile.
+            import xml.etree.ElementTree as ET
+            try:
+                xml = ET.fromstring(query.stdout)
+                args = xml.findtext(".//{*}Arguments", "") + " "
+                matches = (query.returncode == 0 and
+                           Path(xml.findtext(".//{*}Command", "")) == executable and
+                           f"--remote-debugging-port={parsed.port} " in args and
+                           f'--user-data-dir="{user_data_dir}" ' in args and
+                           f'--profile-directory="{launch["profile_directory"]}" ' in args)
+            except (ET.ParseError, ValueError):
+                matches = False
+            if matches:
                 started = subprocess.run(
                     [schtasks, "/Run", "/TN", task_name],
                     capture_output=True,
@@ -409,9 +419,8 @@ def _base_env() -> dict:
     if os.name != "nt":
         runtime.chmod(0o700)
     env["BH_HOME"] = str(home)
-    if os.name == 'nt':
-        remote = _browsered_config().get('remote_access')
-        env['BH_REMOTE_ACCESS'] = json.dumps(remote, default=str) if isinstance(remote, dict) else '{}'
+    remote = _browsered_config().get('remote_access')
+    env['BH_REMOTE_ACCESS'] = json.dumps(remote, default=str) if isinstance(remote, dict) else '{}'
     env["BH_CONFIG_DIR"] = str(config)
     env["BH_TMP_DIR"] = str(tmp)
     env["BH_RUNTIME_DIR"] = str(runtime)

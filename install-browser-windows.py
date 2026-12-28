@@ -258,7 +258,7 @@ def write_browser_config(hermes_home: Path, values: dict[str, object], remote_ac
         remote = harness.setdefault('remote_access', {})
         if not isinstance(remote, dict):
             raise ValueError('browser.harness.remote_access must be a mapping')
-        for name, default in {'enabled': True, 'public_url': '', 'port': 6080}.items():
+        for name, default in {'public_url': '', 'port': 6080}.items():
             remote.setdefault(name, default)
     temporary = config_path.with_name(f".{config_path.name}.{os.getpid()}.tmp")
     try:
@@ -608,7 +608,7 @@ def main() -> int:
             if existing_parent is None or not os.access(existing_parent, os.W_OK):
                 raise RuntimeError(f"Installer cannot write below: {parent}")
         if args.remote_access:
-            from windows_remote import configure
+            from viewer_runtime import configure
             configure(hermes_home, args)
         if args.check_only:
             print(json.dumps({"status": "OK", "mode": "check-only", "plugin_version": PLUGIN_VERSION, "runtime_version": RUNTIME_VERSION, "hermes": str(hermes), "uv": str(uv), "chrome": str(chrome), "user_data_dir": str(user_data_dir), "profile_directory": profile_directory, "legacy_tasks": legacy_tasks}, ensure_ascii=False, indent=2))

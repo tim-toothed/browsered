@@ -141,6 +141,9 @@ def main():
     assert git(plugin, 'rev-parse', 'HEAD') == target
     for asset in ('autoconsent.js', 'autoconsent.LICENSE', 'cookie_index.json', 'public_suffix_list.txt'):
         assert git(plugin, 'hash-object', 'browsered/' + asset) == git(repo, 'rev-parse', 'HEAD:browsered/' + asset), asset
+    for asset in ('browsered/remote.py', 'viewer_runtime.py', 'remote-access/gate.mjs',
+                  'remote-access/router.mjs', 'remote-access/browserface.zip', 'remote-access/payload/otp.html'):
+        assert git(plugin, 'hash-object', asset) == git(repo, 'rev-parse', 'HEAD:' + asset), asset
     check()
     print('Updated:', previous, '->', target, flush=True)
     step('disabled', 'disable', 'browsered')

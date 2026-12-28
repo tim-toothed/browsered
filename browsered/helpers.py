@@ -500,19 +500,19 @@ def handoff_tab(ttl_seconds=900):
 
 
 def remote_handoff():
-    """Explicit Windows share for the trusted owner. Last action of the turn."""
-    from . import windows_remote
-    windows_remote.settings()
+    """Explicit share for the trusted owner. Last action of the turn."""
+    from . import remote
+    remote.settings()
     parked = handoff_tab(900)
     try:
-        return {**parked, **windows_remote.share(parked['handoff_id'])}
+        return {**parked, **remote.share(parked['handoff_id'])}
     except Exception as exc:
         return {**parked, 'error': str(exc)}
 
 
 def revoke_remote(handoff_id):
-    from . import windows_remote
-    return windows_remote.revoke(handoff_id)
+    from . import remote
+    return remote.revoke(handoff_id)
 
 
 def resume_tab(handoff_id):
