@@ -31,7 +31,7 @@ Upgrading from 1.5.1? Read [the migration steps](#migration-from-browser-harness
 ### Install the plugin (fresh installation)
 
 ```bash
-hermes plugins install tim-toothed/hermes-browser-harness
+hermes plugins install tim-toothed/browsered
 hermes plugins enable browsered --allow-tool-override
 hermes plugins list --plain --no-bundled
 ```
@@ -79,7 +79,7 @@ Run `bash install-browser-linux.sh --uninstall-plan` as root to inspect the inst
 
 To sign in yourself, use the managed Chrome window locally or, if Remote Access is configured, request a temporary link in a private chat. Enter your credentials directly on the site. The agent pauses while you sign in and resumes after confirmation and link revocation. Manual sign-in does not require saving a login in Vault.
 
-The repository is `hermes-browser-harness`; the plugin ID is `browsered`. Enable only one provider of `browser_exec`. If the installer resolves an older release, stop and check `plugin.yaml` before proceeding. Use the complete `main` checkout for the source installation. The existing `browser.harness` settings remain supported.
+The repository is `browsered`; the plugin ID is `browsered`. Enable only one provider of `browser_exec`. If the installer resolves an older release, stop and check `plugin.yaml` before proceeding. Use the complete `main` checkout for the source installation. The existing `browser.harness` settings remain supported.
 
 Linux:
 
