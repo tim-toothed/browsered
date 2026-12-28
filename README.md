@@ -4,7 +4,11 @@
 
 Give Hermes Agent a persistent Google Chrome browser you can access remotely, even on a headless Linux server.
 
-## What changed in 1.5.2
+## What changed in 1.5.3
+
+`capture_screenshot()` now reports its file directly to the plugin. Large browser output can no longer stall the Gateway during screenshot detection. Printing a file path alone no longer attaches an image.
+
+### Changes since the previous release (1.5.1)
 
 Upgrading from 1.5.1? Read [the migration steps](#migration-from-browser-harness-151) before replacing the plugin. Existing jobs may refer to the old skill or installation paths.
 
@@ -24,7 +28,19 @@ Upgrading from 1.5.1? Read [the migration steps](#migration-from-browser-harness
 
 ## Installation
 
-Requires an existing Hermes Agent installation. Install Browsered first; Remote Access is optional on Windows and Linux.
+### Install the plugin (fresh installation)
+
+```bash
+hermes plugins install tim-toothed/hermes-browser-harness
+hermes plugins enable browsered --allow-tool-override
+hermes plugins list --plain --no-bundled
+```
+
+Confirm `browsered` is enabled. Run the host installer below from the installed plugin directory. On Windows, add `--remote-access` for Browserface. On Linux, follow [Remote Access](#optional-remote-access-on-linux) after host setup if you need temporary links.
+
+**Upgrading Browser Harness?** Follow [migration](#migration-from-browser-harness-151) before enabling Browsered. Linux migration stops the legacy standalone broker. Restore Remote Access in the same maintenance window, review the routes in `remote-access/browsered.Caddyfile` and verify OTP, viewer control and revocation before resuming work.
+
+The plugin registers `browsered:operations` directly with Hermes. No separate skill installation is required. Linux host setup stores the writable registry in `$HERMES_HOME/data/browsered/browser-profiles.json`. The old `skills/browser-harness/browser-profiles.json` remains readable before setup and on Windows.
 
 ### Entry points
 
@@ -54,17 +70,6 @@ Windows: reuse the same Hermes home and `Hermes Automation` directory. Run host 
 Linux (experimental, stock 1.5.1 systemd host, /root/.hermes): run `bash install-browser-linux.sh --migration-plan` before switching. Inventory jobs, services, keyrings and proxy flags. Stop dispatch, exit viewer sessions, take a host snapshot and ensure free space for a full offline copy. Keep the gateway stopped until verification. Switch the plugin IDs as above, then run `bash install-browser-linux.sh --migrate` from the installed checkout. This disables the old timer and share broker, stops the legacy target, copies the service home to a new UID, rewrites registered paths, runs host setup and checks Chrome/CDP. Existing destinations, mixed paths and custom drop-ins require manual review. Verify each account before resuming; external keyrings can require sign-in. Reconfigure optional remote access separately.
 
 During the same maintenance window `bash install-browser-linux.sh --rollback-migration` restores the saved registry, config and old service state and quarantines the copy. A failed apply attempts this automatically. Keep the old home intact. Inspect the journal under `backups` after interruption. Restore plugin selection separately (config snapshot is after plugin switch). Package changes, installed files, service accounts and new units are not uninstalled. Do not roll back over subsequent edits or active jobs. Pilot on a disposable systemd host before fleet use.
-
-### Browsered
-
-For a Git installation finish both steps below. Installing alone leaves the plugin inactive. Check `hermes plugins list --plain --no-bundled` for `enabled` and `browsered` before host setup. Run setup from the installed plugin directory, not another checkout.
-
-```bash
-hermes plugins install tim-toothed/hermes-browser-harness
-hermes plugins enable browsered --allow-tool-override
-```
-
-The plugin registers `browsered:operations` directly with Hermes. No separate skill installation is required. Linux host setup stores the writable registry in `$HERMES_HOME/data/browsered/browser-profiles.json`. The old `skills/browser-harness/browser-profiles.json` remains readable before setup and on Windows.
 
 ### Linux host removal
 
