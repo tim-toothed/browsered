@@ -34,7 +34,7 @@ _STDERR_CAP_CHARS = 4000
 _SESSION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 _URL_RE = re.compile(r"https?://[^\s'\"\\)]+", re.IGNORECASE)
 _PLUGIN_DIR = Path(__file__).resolve().parent
-_STATE_VERSION = "plugin-1.5.5-runtime-0.1.9-host"
+_STATE_VERSION = "plugin-1.5.6-runtime-0.1.9-host"
 
 _DESCRIPTION = """Browsered: managed Chrome. Run Python; print only needed results. The task tab persists, Python variables reset. Batch predictable steps.
 Open: goto_url(url); wait_for_load(). Read via js(expression), page_info() or cdp(method, **params).

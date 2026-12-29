@@ -139,7 +139,7 @@ def main():
     git(origin, 'update-ref', ref, target, previous)
     step('enabled', 'update', 'browsered')
     assert git(plugin, 'rev-parse', 'HEAD') == target
-    for asset in ('autoconsent.js', 'autoconsent.LICENSE', 'cookie_index.json', 'public_suffix_list.txt'):
+    for asset in ('autoconsent.js', 'autoconsent.LICENSE', 'cookie_index.json'):
         assert git(plugin, 'hash-object', 'browsered/' + asset) == git(repo, 'rev-parse', 'HEAD:browsered/' + asset), asset
     for asset in ('browsered/remote.py', 'viewer_runtime.py', 'remote-access/gate.mjs',
                   'remote-access/router.mjs', 'remote-access/browserface.zip', 'remote-access/payload/otp.html'):

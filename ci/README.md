@@ -23,7 +23,7 @@ The deterministic order case uses CDP focus emulation for background typing. It 
 
 `python ci/local_eval.py lost` commits a request, truncates its response and checks a single POST plus the exact receipt read from history. Smoke also drops the connection before headers: count transport retries separately from unique client requests, with server deduplication in that variant only.
 
-`python ci/local_eval.py account` checks receipt retrieval without account hints. Smoke checks automatic FIFO across four tasks sharing localStorage, parallel access to a different host and refusal of a circular wait. All explicit HTTP(S) navigations (including public pages) queue by browser and registrable domain using the bundled Mozilla Public Suffix List (MPL-2.0, source and revision in browsered/public_suffix_list.txt). Task daemons hold admission until exit. Waiting consumes the outer tool timeout. Dead callers are pruned on contention. A cycle requires ending a task. This coordinates cooperating Browsered tasks sharing the runtime path, not other clients. Redirects and script-driven transitions can reach the network before the new page is observed. Separate registrable domains may share a login. Check the actual account before using data or submitting.
+`python ci/local_eval.py account` checks receipt retrieval. Smoke checks independent tabs on the same origin.
 
 Warm by default: a separate read-only turn primes the same CLI and Chrome. Compare `task` in `setup/task/exit`, excluding setup and shutdown. The browser endpoint must survive the measured turn. Append `--cold` after the case (e.g. `orders --cold`) for a fresh run; first tool latency includes navigation and is not pure Chrome startup.
 
