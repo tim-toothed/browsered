@@ -114,7 +114,11 @@ def process_profiles() -> list[dict[str, object]]:
             continue
         user_data_dir = next((part.split("=", 1)[1] for part in argv if part.startswith("--user-data-dir=")), None)
         if user_data_dir:
-            found.append({"pid": int(proc.name), "user_data_dir": str(Path(user_data_dir).resolve())})
+            if any(part.startswith("--type=") for part in argv):
+                continue
+            directory = next((part.partition("=")[2] for part in argv if part.startswith("--profile-directory=")), None)
+            found.append({"pid": int(proc.name), "user_data_dir": str(Path(user_data_dir).resolve()),
+                          "profile_directory": directory})
     return sorted(found, key=lambda item: int(item["pid"]))
 
 
@@ -158,7 +162,7 @@ def exclusive_activity():
             fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
 
-def read_state(registry: dict) -> str | None:
+def read_state(registry: dict) -> dict | None:
     try:
         state = json.loads(STATE.read_text(encoding="utf-8"))
     except (FileNotFoundError, json.JSONDecodeError, OSError):
@@ -167,11 +171,21 @@ def read_state(registry: dict) -> str | None:
     if profile_id not in registry["profiles"]:
         return None
     expected = registry["profiles"][profile_id]["user_data_dir"]
-    return profile_id if state.get("user_data_dir") == expected else None
+    return state if state.get("user_data_dir") == expected else None
 
 
-def write_state(profile_id: str, profile: dict[str, str]) -> None:
-    atomic_json(STATE, {"profile_id": profile_id, "user_data_dir": profile["user_data_dir"]})
+def write_state(profile_id: str, profile: dict[str, str], directory: str | None = None) -> None:
+    state = {"profile_id": profile_id, "user_data_dir": profile["user_data_dir"]}
+    if directory is not None:
+        state["profile_directory"] = directory
+    atomic_json(STATE, state)
+
+
+def check_directory(root: Path, directory: str) -> None:
+    path = root / directory
+    if (not re.fullmatch(r"Default|Profile [0-9]+", directory) or path.is_symlink()
+            or not (path / "Preferences").is_file()):
+        fail("Expected an existing Chrome profile directory (Default or Profile N)")
 
 
 def prepare() -> str:
@@ -180,11 +194,14 @@ def prepare() -> str:
     active = process_profiles()
     if active or cdp_ready():
         fail("Port 9222 already has an owner before managed Chrome startup")
-    selected = selected or registry["default"]
-    profile = registry["profiles"][selected]
+    profile_id = selected["profile_id"] if selected else registry["default"]
+    profile = registry["profiles"][profile_id]
     ensure_profile_directory(profile)
-    write_state(selected, profile)
-    return selected
+    directory = selected.get("profile_directory") if selected else None
+    if directory is not None:
+        check_directory(profile_dir(profile), directory)
+    write_state(profile_id, profile, directory)
+    return profile_id
 
 
 def terminate_daemons(port=9222) -> None:
@@ -203,27 +220,31 @@ def terminate_daemons(port=9222) -> None:
             continue
 
 
-def select(profile_id: str) -> dict:
+def select(profile_id: str, directory: str | None = None) -> dict:
     registry = load_registry()
     if profile_id not in registry["profiles"]:
         fail(f"Unknown Browser profile: {profile_id}")
     desired = registry["profiles"][profile_id]
+    root = profile_dir(desired)
+    if directory is not None:
+        check_directory(root, directory)
     ensure_profile_directory(desired)
-    active = process_profiles()
-    if len(active) > 1:
-        fail("More than one Chrome root owns the managed CDP contract")
-    if active and active[0]["user_data_dir"] == desired["user_data_dir"] and cdp_ready():
-        write_state(profile_id, desired)
-        return {"profile_id": profile_id, "changed": False, "pid": active[0]["pid"]}
+
+    def matches(active):
+        return (len(active) == 1 and active[0]["user_data_dir"] == str(root)
+                and (directory is None or active[0]["profile_directory"] == directory) and cdp_ready())
+
     with exclusive_activity():
-        if human_access_active():
-            fail("Cannot switch managed profile while Remote Access is active")
         active = process_profiles()
         if len(active) > 1:
             fail("More than one Chrome root owns the managed CDP contract")
-        if active and active[0]["user_data_dir"] == desired["user_data_dir"] and cdp_ready():
-            write_state(profile_id, desired)
+        if matches(active):
+            previous = read_state(registry)
+            if directory is not None or not previous or previous["profile_id"] != profile_id:
+                write_state(profile_id, desired, directory)
             return {"profile_id": profile_id, "changed": False, "pid": active[0]["pid"]}
+        if human_access_active():
+            fail("Cannot switch managed profile while Remote Access is active")
         target_active = systemctl("is-active", "--quiet", TARGET, check=False).returncode == 0
         if active or cdp_ready() or target_active:
             systemctl("stop", TARGET)
@@ -233,12 +254,12 @@ def select(profile_id: str) -> dict:
             if process_profiles() or cdp_ready():
                 fail("Previous managed Chrome did not release port 9222")
         terminate_daemons()
-        write_state(profile_id, desired)
+        write_state(profile_id, desired, directory)
         systemctl("start", TARGET)
         deadline = time.monotonic() + 30
         while time.monotonic() < deadline:
             active = process_profiles()
-            if cdp_ready() and len(active) == 1 and active[0]["user_data_dir"] == desired["user_data_dir"]:
+            if matches(active):
                 return {"profile_id": profile_id, "changed": True, "pid": active[0]["pid"]}
             time.sleep(0.2)
     fail("Selected managed profile did not acquire port 9222")
@@ -256,6 +277,7 @@ def status() -> dict:
         "default": registry["default"],
         "active": active_profile,
         "active_user_data_dir": active_path,
+        "active_profile_directory": active_processes[0]["profile_directory"] if active_path else None,
         "profiles": registry["profiles"],
     }
 
@@ -313,6 +335,7 @@ def main() -> None:
     sub.add_parser("prepare")
     choose = sub.add_parser("select")
     choose.add_argument("profile_id")
+    choose.add_argument("--profile-directory")
     create = sub.add_parser("create")
     create.add_argument("profile_id")
     create.add_argument("--label", required=True)
@@ -334,7 +357,7 @@ def main() -> None:
     elif args.command == "prepare":
         result = {"profile_id": prepare()}
     elif args.command == "select":
-        result = select(args.profile_id)
+        result = select(args.profile_id, args.profile_directory)
     elif args.command == "create":
         result = create_profile(args.profile_id, args.label, args.description)
     elif args.command == "update":

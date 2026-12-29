@@ -12,7 +12,8 @@ Only one profile owns port 9222 at a time. Same-profile tasks may run concurrent
 
 3. Determine the active profile with `/usr/local/libexec/hermes-browsered/browser-profile status`. Active state comes from the actual Chrome command line owning loopback CDP `9222`, not from the registry default.
 4. If the selected profile is not active, run `/usr/local/libexec/hermes-browsered/browser-profile select <id>`. The helper exclusively owns systemd lifecycle, port release, selected path and daemon reload. Never launch Chrome directly, edit `/run` state or call `systemctl` for profile switching.
-5. Complete browser work through `browser_exec`. Never fall back to Browser Use, Computer Use/CUA, ordinary Chrome or an anonymous profile.
+5. For an internal Chrome profile within a registered root, match the name in `Local State` → `profile.info_cache` to its directory. Read only the names and directory keys. Check `active_profile_directory` in status. Switch with `/usr/local/libexec/hermes-browsered/browser-profile select <id> --profile-directory "Profile 1"` (or `Default`). This also restarts Chrome when only the directory changes. Pass both `profile_id` and `profile_directory` on each call. Leave `config.yaml` and `chrome-args.json` alone.
+6. Complete browser work through `browser_exec`. Never fall back to Browser Use, Computer Use/CUA, ordinary Chrome or an anonymous profile.
 
 For an inventory request, read the selected registry and the helper status, show only registry profiles with ID/label/description plus default and active, and do not create or select anything.
 

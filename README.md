@@ -4,6 +4,10 @@
 
 Give Hermes Agent a persistent Google Chrome browser you can access remotely, even on a headless Linux server.
 
+## What changed in 1.5.5
+
+On managed Linux Chrome (port 9222), select an existing internal profile with `/usr/local/libexec/hermes-browsered/browser-profile select agent --profile-directory "Profile 1"`. The choice survives idle restarts until another selection or reboot. Check `active_profile_directory` with `status`. Pass `profile_directory` to `browser_exec` to reject a different selection. Upgrading from an older release requires refreshing the Linux host scripts as well as the Hermes plugin.
+
 ## What changed in 1.5.4
 
 Remote Access now ships with Browsered on Windows and Linux. Multiple profiles can share one listener. Linux starts additional Chrome instances on demand and shuts down idle instances independently. Browserface prefers Hermes Node.js and can install it through Hermes PM when needed.

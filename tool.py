@@ -34,7 +34,7 @@ _STDERR_CAP_CHARS = 4000
 _SESSION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 _URL_RE = re.compile(r"https?://[^\s'\"\\)]+", re.IGNORECASE)
 _PLUGIN_DIR = Path(__file__).resolve().parent
-_STATE_VERSION = "plugin-1.5.4-runtime-0.1.9-host"
+_STATE_VERSION = "plugin-1.5.5-runtime-0.1.9-host"
 
 _DESCRIPTION = """Browsered: managed Chrome. Run Python; print only needed results. The task tab persists, Python variables reset. Batch predictable steps.
 Open: goto_url(url); wait_for_load(). Read via js(expression), page_info() or cdp(method, **params).
@@ -55,6 +55,10 @@ BROWSER_EXEC_SCHEMA = {
             "profile_id": {
                 "type": "string",
                 "description": "Expected registered managed profile ID after explicit selection. Does not switch Chrome.",
+            },
+            "profile_directory": {
+                "type": "string",
+                "description": "Expected Chrome directory inside the managed root, e.g. Profile 1. Checks only.",
             },
             "session": {
                 "type": "string",
@@ -160,10 +164,7 @@ def _ensure_browser(env: dict, timeout_s: float = 15.0) -> Optional[str]:
                 return f'Cannot start additional Chrome: {exc}'
         if not user_data_dir.is_dir():
             return f"Managed Chrome profile root does not exist: {user_data_dir}"
-        try:
-            apply_profile_preferences(user_data_dir, launch["profile_directory"])
-        except (OSError, RuntimeError) as exc:
-            return f"Failed to configure managed Chrome profile: {exc}"
+        # The primary Linux launcher applies preferences to the selected root and directory.
         systemctl = shutil.which("systemctl")
         if not systemctl:
             return "Linux Browsered requires systemd/systemctl."
@@ -692,7 +693,8 @@ def handle_browser_exec(args: dict, **kwargs):
                 return _json_error(error)
             try:
                 env["BH_VERIFIED_WS"] = _verified_ws(cdp_url)
-                verify_owner(cdp_url, _launch_config(), _hermes_home(), args.get("profile_id"))
+                verify_owner(cdp_url, _launch_config(), _hermes_home(), args.get("profile_id"),
+                             args.get("profile_directory"))
             except ImportError:
                 return _json_error("Managed Chrome verification requires psutil in the Hermes environment.")
             except Exception as exc:
