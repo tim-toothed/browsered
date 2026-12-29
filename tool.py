@@ -56,10 +56,6 @@ BROWSER_EXEC_SCHEMA = {
                 "type": "string",
                 "description": "Expected registered managed profile ID after explicit selection. Does not switch Chrome.",
             },
-            "profile_directory": {
-                "type": "string",
-                "description": "Expected Chrome directory inside the managed root, e.g. Profile 1. Checks only.",
-            },
             "session": {
                 "type": "string",
                 "description": "Optional logical label for related calls. Hermes task_id owns daemon isolation and target persistence.",
@@ -164,7 +160,10 @@ def _ensure_browser(env: dict, timeout_s: float = 15.0) -> Optional[str]:
                 return f'Cannot start additional Chrome: {exc}'
         if not user_data_dir.is_dir():
             return f"Managed Chrome profile root does not exist: {user_data_dir}"
-        # The primary Linux launcher applies preferences to the selected root and directory.
+        try:
+            apply_profile_preferences(user_data_dir, launch["profile_directory"])
+        except (OSError, RuntimeError) as exc:
+            return f"Failed to configure managed Chrome profile: {exc}"
         systemctl = shutil.which("systemctl")
         if not systemctl:
             return "Linux Browsered requires systemd/systemctl."
@@ -693,8 +692,7 @@ def handle_browser_exec(args: dict, **kwargs):
                 return _json_error(error)
             try:
                 env["BH_VERIFIED_WS"] = _verified_ws(cdp_url)
-                verify_owner(cdp_url, _launch_config(), _hermes_home(), args.get("profile_id"),
-                             args.get("profile_directory"))
+                verify_owner(cdp_url, _launch_config(), _hermes_home(), args.get("profile_id"))
             except ImportError:
                 return _json_error("Managed Chrome verification requires psutil in the Hermes environment.")
             except Exception as exc:

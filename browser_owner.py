@@ -12,7 +12,7 @@ def _flag(argv, name, default=None):
     return values[0] if values else default
 
 
-def _profile_selection(launch, home, profile_id, port):
+def _profile_root(launch, home, profile_id, port):
     root = Path(launch["user_data_dir"]).resolve()
     registry = home / "skills/browser-harness/browser-profiles.json"
     if sys.platform.startswith("linux") and (home / "data/browsered/browser-profiles.json").exists():
@@ -29,22 +29,10 @@ def _profile_selection(launch, home, profile_id, port):
         root = Path(profiles[profile_id]["user_data_dir"]).resolve()
         if selected and Path(selected["user_data_dir"]).resolve() != root:
             raise ValueError("profile registry disagrees with Linux selection")
-    expected = launch["profile_directory"]
-    if selected:
-        directory = selected.get("profile_directory")
-        if directory is None:
-            # Older Linux launchers take this flag from the host arguments.
-            flags = Path("/var/lib/hermes-browser/chrome-args.json")
-            if flags.exists():
-                directory = _flag(json.loads(flags.read_text(encoding="utf-8"))["extra_args"], "--profile-directory")
-        if directory is not None:
-            if not directory or directory in (".", "..") or Path(directory).name != directory:
-                raise ValueError("Invalid selected Chrome profile directory")
-            expected = directory
-    return root, expected, bool(selected and selected.get("profile_directory"))
+    return root
 
 
-def verify_owner(url, launch, home, profile_id=None, profile_directory=None):
+def verify_owner(url, launch, home, profile_id=None):
     import psutil
 
     if not launch:
@@ -66,18 +54,21 @@ def verify_owner(url, launch, home, profile_id=None, profile_directory=None):
     args = process.cmdline()[1:]
     if _flag(args, "--remote-debugging-port") != str(addr.port):
         raise ValueError("Chrome debugging port mismatch")
-    root, expected, explicit = _profile_selection(launch, home, profile_id, addr.port)
-    if profile_directory is not None and profile_directory != expected:
-        raise ValueError("different Chrome profile directory selected")
+    root = _profile_root(launch, home, profile_id, addr.port)
     actual = _flag(args, "--user-data-dir")
     if not actual or not Path(actual).is_absolute() or not root.samefile(actual):
         raise ValueError("Chrome user-data-dir mismatch")
     profile = _flag(args, "--profile-directory")
-    if profile is None and not explicit and sys.platform.startswith("linux"):
-        # Legacy Chrome may omit the flag; verify its last used directory.
+    if profile is None and sys.platform.startswith("linux"):
         state = root / "Local State"
         local = json.loads(state.read_text(encoding="utf-8")) if state.exists() else {}
         profile = local.get("profile", {}).get("last_used") or "Default"
+    expected = launch["profile_directory"]
+    if sys.platform.startswith("linux") and addr.port == 9222:
+        flags = Path("/var/lib/hermes-browser/chrome-args.json")
+        if flags.exists():
+            args_file = json.loads(flags.read_text(encoding="utf-8"))["extra_args"]
+            expected = _flag(args_file, "--profile-directory", expected)
     if profile != expected:
         raise ValueError("Chrome profile-directory mismatch")
     if not process.is_running():

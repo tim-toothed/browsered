@@ -38,9 +38,6 @@ def main() -> None:
         raise RuntimeError("selected Browser profile directory is missing")
     from chrome_preferences import apply_profile_preferences
     args = load_extra_args()
-    if "profile_directory" in state:
-        args = [arg for arg in args if arg.partition("=")[0] != "--profile-directory"]
-        args.append("--profile-directory=" + state["profile_directory"])
     profile = next((arg.partition("=")[2] for arg in reversed(args)
                     if arg.startswith("--profile-directory=")), None)
     if profile is None:

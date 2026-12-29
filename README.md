@@ -6,7 +6,7 @@ Give Hermes Agent a persistent Google Chrome browser you can access remotely, ev
 
 ## What changed in 1.5.5
 
-On managed Linux Chrome (port 9222), select an existing internal profile with `/usr/local/libexec/hermes-browsered/browser-profile select agent --profile-directory "Profile 1"`. The choice survives idle restarts until another selection or reboot. Check `active_profile_directory` with `status`. Pass `profile_directory` to `browser_exec` to reject a different selection. Upgrading from an older release requires refreshing the Linux host scripts as well as the Hermes plugin.
+On Linux, the primary browser ownership check now honors `--profile-directory` in `/var/lib/hermes-browser/chrome-args.json`. Existing scripts and commands continue to work.
 
 ## What changed in 1.5.4
 
