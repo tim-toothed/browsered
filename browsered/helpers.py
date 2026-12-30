@@ -69,36 +69,6 @@ def cdp(method, session_id=None, _response_timeout=None, **params):
     return _send({"method": method, "params": params, "session_id": session_id}, response_timeout=_response_timeout).get("result", {})
 
 
-from functools import lru_cache as _lru_cache
-
-
-@_lru_cache(maxsize=1)
-def _cookie_domains():
-    path = Path(__file__).with_name('cookie_index.json')
-    return json.loads(path.read_text(encoding='utf8'))['domains']
-
-
-def autoconsent(*, reject=False, acknowledge=False):
-    """Probe by default. Acknowledging a notice requires separate permission."""
-    from urllib.parse import urlsplit
-    source = Path(__file__).with_name('autoconsent.js').read_text(encoding='utf-8')
-    doc = cdp('Page.getFrameTree')['frameTree']['frame']
-    frame = doc['id']
-    host = urlsplit(doc['url']).hostname or ''
-    parts = host.split('.')
-    index = _cookie_domains()
-    selectors = [selector for i in range(len(parts)-1)
-                 for selector in index.get('.'.join(parts[i:]), ())]
-    options = json.dumps([reject is True, acknowledge is True, host, selectors])
-    world = cdp('Page.createIsolatedWorld', frameId=frame, worldName='browsered.consent')
-    result = cdp('Runtime.evaluate', contextId=world['executionContextId'],
-                 expression=f'({source})({options})',
-                 awaitPromise=True, returnByValue=True)
-    if 'exceptionDetails' in result:
-        raise RuntimeError('Consent outcome unknown; inspect before proceeding')
-    return result['result']['value']
-
-
 def drain_events():  return _send({"meta": "drain_events"})["events"]
 
 
@@ -174,32 +144,6 @@ def _is_illegal_return_error(exc):
 def goto_url(url, *, account=False):
     return cdp("Page.navigate", url=url)
 
-def page_summary(selector='body', chars=900, limit=5, links=None):
-    """Read visible text, controls and links together. Never read field values."""
-    if not isinstance(chars, int) or not isinstance(limit, int) or min(chars, limit) < 0:
-        raise ValueError('chars and limit must be non-negative integers')
-    return js(r"""(([selector, chars, limit, links]) => {
-      const root = document.querySelector(selector);
-      const out = {url: location.href, title: document.title};
-      if (!root || !root.getClientRects().length) return {...out, found:false};
-      const take = (query, describe) => {
-        const rows = [];
-        for (const e of root.querySelectorAll(query)) {
-          if (rows.length >= limit) break;
-          if (e.checkVisibility({checkVisibilityCSS:true, checkOpacity:true})) rows.push(describe(e));
-        }
-        return rows;
-      };
-      const label = e => (e.getAttribute('aria-label') || e.placeholder || e.innerText || e.title || '').trim().slice(0,90);
-      const control = e => [e.localName, e.type, e.id && '#'+e.id, e.name && 'name='+e.name, label(e)].filter(Boolean);
-      out.fields = take('input:not([type=hidden]),textarea,select,[contenteditable=true]', control);
-      out.buttons = take('button,[role=button]', control);
-      if (links) out.links = take(links, e => [label(e), e.href]);
-      out.text = (root.innerText || '').slice(0, chars);
-      return out;
-    })(""" + json.dumps([selector, chars, limit, links]) + ')')
-
-
 def page_info():
     """{url, title, w, h, sx, sy, pw, ph} — viewport + scroll + page size.
 
@@ -217,7 +161,7 @@ def _element(selector):
     return f'document.querySelector({json.dumps(selector)})'
 
 
-def click_ready(selector, timeout=2):
+def click(selector, timeout=2):
     if sys.platform != 'win32' and js('document.hidden'):
         cdp('Page.bringToFront')
     result=_ready_point(selector,timeout)
@@ -687,23 +631,6 @@ def dispatch_key(selector, key="Enter", event="keypress"):
         f"(()=>{{const e=document.querySelector({json.dumps(selector)});if(e){{e.focus();e.dispatchEvent(new KeyboardEvent({json.dumps(event)},{{key:{json.dumps(key)},code:{json.dumps(key)},keyCode:{kc},which:{kc},bubbles:true}}));}}}})()"
     )
 
-def wait_for_download_control(timeout=30):
-    """Observe a visible download affordance without clicking or resubmitting."""
-    if not math.isfinite(timeout) or timeout <= 0:
-        raise ValueError('timeout must be positive and finite')
-    deadline = time.monotonic() + timeout
-    while True:
-        ready = js(r"""Array.from(document.querySelectorAll('a,button,[role=button],[role=link]')).some(e=>
-          !e.closest(':disabled,[aria-disabled=true],[inert]') &&
-          e.checkVisibility({opacityProperty:true,visibilityProperty:true}) &&
-          (e.hasAttribute('download') || /download|скачать|выгрузить/i.test(
-            [e.innerText,e.title,e.getAttribute('aria-label')].join(' '))))""")
-        remaining = deadline - time.monotonic()
-        if ready or remaining <= 0:
-            return {'download_control': bool(ready)}
-        time.sleep(min(.25,remaining))
-
-
 def download_file(selector, path, timeout=15):
     """Click a unique download control once and verify a new file in an empty folder."""
     target = Path(path)
@@ -714,7 +641,7 @@ def download_file(selector, path, timeout=15):
         raise ValueError('Use an empty dedicated download directory')
     cdp('Page.setDownloadBehavior', behavior='allow', downloadPath=str(target.parent))
     try:
-        click_ready(selector)
+        click(selector, timeout=timeout)
         deadline = time.monotonic()+timeout
         while time.monotonic()<deadline:
             if target.is_file() and not list(target.parent.glob('*.crdownload')):

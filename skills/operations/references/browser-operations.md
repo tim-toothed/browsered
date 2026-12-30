@@ -12,11 +12,11 @@ Before typing into a background tab, call `cdp("Emulation.setFocusEmulationEnabl
 
 Use the task tab unless concurrent pages are needed. Check native selects via `selectedOptions` and editors via visible text. For canvas and icons use `capture_screenshot()` and current CSS coordinates. Check focus before typing. Never press Enter to troubleshoot a focused submit button.
 
-Use absolute browser-host paths. For a visible file input use `upload_file('input[type=file]', absolute_host_path)`; for a verified drop area use `drop_file(css, absolute_path)`. Check the displayed attachment before sending. Wait for the final result. For a known file in an empty dedicated directory use `download_file(css, absolute_file_path)` instead of clicking separately. Verify actual bytes.
+Use absolute browser-host paths. For a visible file input use `upload_file('input[type=file]', absolute_host_path)`; for a verified drop area use `drop_file(css, absolute_path)`. Check the displayed attachment before sending. Wait for the final result. For a known file in an empty dedicated directory use `download_file(css, absolute_file_path)` instead of clicking separately. It waits for the selected control and then the file. Verify actual bytes.
 
 ## Cookie banners (experimental)
 
-Only when blocked by a cookie banner, probe with `autoconsent()`. If `detected` and refusal is authorized, `autoconsent(reject=True)` attempts one direct refusal. For `notice` only when authorized to acknowledge cookie notices, use `autoconsent(reject=True, acknowledge=True)` once. Prefer refusal; never acknowledge unrelated dialogs. After `dismissed` verify the intended control again. On uncertainty inspect without replay. Skip sign-in, challenges and checkout. Selected top-document selectors from DuckDuckGo Autoconsent 19.4.0 (browsered/autoconsent.js, MPL-2.0); no full engine or multistep flows.
+Browsered checks the main document automatically for known cookie refusals and single informational notices. It skips ambiguous choices. Never accept optional cookies. Selected top-document selectors from DuckDuckGo Autoconsent 19.4.0 (browsered/autoconsent.js, MPL-2.0); no full engine or multistep flows.
 
 ## Focused reads, tabs and input
 

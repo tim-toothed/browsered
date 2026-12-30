@@ -1,5 +1,6 @@
 """CDP WS holder + IPC relay (Unix socket on POSIX, TCP loopback on Windows). One daemon per BU_NAME."""
 import asyncio, json, os, sys, time, urllib.error, urllib.request
+from pathlib import Path
 from urllib.parse import urlparse
 from collections import deque
 
@@ -62,6 +63,7 @@ class Daemon:
         self._session_replacements = {}
         self.events = deque(maxlen=BUF)
         self.dialog = None
+        self._consent_job = None
         self.stop = None  # asyncio.Event, set inside start()
 
     async def attach_first_page(self, replaces_session=None, enable_domains=True):
@@ -139,6 +141,38 @@ class Daemon:
         while len(self._session_replacements) > 32:
             self._session_replacements.pop(next(iter(self._session_replacements)))
 
+    async def _cookie_pass(self, sid, tid):
+        # Short observation window for late CMPs. Never retry a dispatched click.
+        try:
+            source = Path(__file__).with_name('autoconsent.js').read_text(encoding='utf8')
+            index = json.loads(Path(__file__).with_name('cookie_index.json').read_text(encoding='utf8'))['domains']
+            async def send(method, **params):
+                return await asyncio.wait_for(self.cdp.send_raw(method, params, session_id=sid), 2)
+            for delay in (0, .35, 1, 2):
+                await asyncio.sleep(delay)
+                async with self._session_state_lock:
+                    if (self.parked or self.dialog or self.session != sid or self.target_id != tid
+                            or tid not in self.owned_target_ids or self.stop.is_set()):
+                        return
+                    if not delay:
+                        frame = (await send('Page.getFrameTree'))['frameTree']['frame']
+                        url = urlparse(frame['url'])
+                        if url.scheme not in ('http', 'https') or not url.hostname:
+                            return
+                        parts = url.hostname.split('.')
+                        selectors = [s for i in range(len(parts)-1) for s in index.get('.'.join(parts[i:]), ())]
+                        world = await send('Page.createIsolatedWorld', frameId=frame['id'], worldName='browsered.consent')
+                        expression = '(' + source + ')(' + json.dumps([url.hostname, selectors]) + ')'
+                    reply = await send('Runtime.evaluate', contextId=world['executionContextId'],
+                                       expression=expression, awaitPromise=True, returnByValue=True)
+                    status = reply['result'].get('value')
+                    if status not in ('none', 'covered'):
+                        log('cookie pass: ' + str(status))
+                        return
+            log('cookie pass: ' + status)
+        except Exception as exc:
+            log('cookie pass: ' + type(exc).__name__)
+
     async def start(self):
         self.stop = asyncio.Event()
         url = get_ws_url()
@@ -150,6 +184,11 @@ class Daemon:
             if self.parked:
                 return await orig(method, params, session_id)
             self.events.append({"method": method, "params": params, "session_id": session_id})
+            if (method == 'Page.domContentEventFired' and session_id == self.session
+                    and self.target_id in self.owned_target_ids and NAME != 'default'):
+                if self._consent_job:
+                    self._consent_job.cancel()
+                self._consent_job = asyncio.create_task(self._cookie_pass(session_id, self.target_id))
             if method == "Page.javascriptDialogOpening":
                 self.dialog = params
             elif method == "Page.javascriptDialogClosed":

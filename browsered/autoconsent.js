@@ -2,7 +2,7 @@
 // Direct refusal selectors adapted from @duckduckgo/autoconsent 19.4.0
 // https://registry.npmjs.org/@duckduckgo/autoconsent/-/autoconsent-19.4.0.tgz
 // lib/cmps/{onetrust,cookiebot}.ts and rules/rules.json. See autoconsent.LICENSE.
-async ([reject, acknowledge, host, selectors]) => {
+async ([host, selectors]) => {
   if (host !== location.hostname) return 'uncertain';
   const rules = [
     ['#onetrust-banner-sdk', '#onetrust-reject-all-handler'],
@@ -42,7 +42,7 @@ async ([reject, acknowledge, host, selectors]) => {
           const refusal = /^(reject( all)?|decline( all)?|deny all|отклонить( все)?|отказаться)$/i.test(label);
           const notice = controls.length === 1 && /^(окей|понятно|ок|ok)$/i.test(label) &&
             /используем|использует|uses? cookies/i.test(text) &&
-            !/настро|отказ|отклон|согласие|settings|reject|manage/i.test(text);
+            !/настро|отказ|отклон|соглас|принима|разреш|accept|agree|consent|allow|settings|reject|manage|preferences|optional/i.test(text);
           if (refusal || notice) candidates.set(button, {banner,button,notice});
         }
       }
@@ -52,14 +52,14 @@ async ([reject, acknowledge, host, selectors]) => {
   if (!matches.length) return 'none';
   if (matches.length !== 1) return 'ambiguous';
   const {banner,button,notice} = matches[0];
-  if (/login|sign[-_]?in|auth|captcha|challenge|checkout/i.test(location.pathname) ||
+  if (/login|sign[-_]?in|auth|captcha|challenge|checkout|payment|sign[-_]?up|register/i.test(location.pathname + location.hash) ||
       document.querySelector('input[type=password],input[autocomplete=one-time-code],iframe[src*="captcha" i],iframe[src*="challenge" i]') ||
       !button.matches('button:enabled') || button.form || button.closest('[inert],[aria-disabled=true]') ||
       !notice && !/^(reject|decline|deny|refuse|disagree|отклонить|отказаться)(?:\s|$)/i.test(button.innerText.trim())) return 'protected';
   const r = button.getBoundingClientRect();
   if (!button.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))) return 'covered';
   if (globalThis.attempted) return 'uncertain';
-  if (notice ? !acknowledge : !reject) return notice ? 'notice' : 'detected';
+
   globalThis.attempted = true;
   button.click();
   const stillOpen = () => banner.isConnected && visible(banner) &&
@@ -67,5 +67,5 @@ async ([reject, acknowledge, host, selectors]) => {
   for (let i=0; i<30 && stillOpen(); i++) {
     await new Promise(resolve => setTimeout(resolve,30));
   }
-  return stillOpen() ? 'uncertain' : 'dismissed';
+  return stillOpen() ? 'uncertain' : (notice ? 'notice-dismissed' : 'refused');
 }
