@@ -161,14 +161,6 @@ def _element(selector):
     return f'document.querySelector({json.dumps(selector)})'
 
 
-def click(selector, timeout=2):
-    if sys.platform != 'win32' and js('document.hidden'):
-        cdp('Page.bringToFront')
-    result=_ready_point(selector,timeout)
-    click_at_xy(result['x'], result['y'])
-    return result
-
-
 def _ready_point(selector, timeout):
     """Resolve a stable, unobstructed target without dispatching input."""
     if not math.isfinite(timeout) or timeout <= 0:
@@ -641,7 +633,10 @@ def download_file(selector, path, timeout=15):
         raise ValueError('Use an empty dedicated download directory')
     cdp('Page.setDownloadBehavior', behavior='allow', downloadPath=str(target.parent))
     try:
-        click(selector, timeout=timeout)
+        if sys.platform != 'win32' and js('document.hidden'):
+            cdp('Page.bringToFront')
+        point = _ready_point(selector, timeout)
+        click_at_xy(point['x'], point['y'])
         deadline = time.monotonic()+timeout
         while time.monotonic()<deadline:
             if target.is_file() and not list(target.parent.glob('*.crdownload')):
