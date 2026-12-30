@@ -80,7 +80,7 @@ class Daemon:
                 page = pages_by_id.get(self.target_id) or pages_by_id.get(self.dedicated_target_id)
                 if page is None:
                     tid = (await self.cdp.send_raw(
-                        "Target.createTarget", {"url": "about:blank", "background": False}
+                        "Target.createTarget", {"url": "about:blank", "background": sys.platform == "win32"}
                     ))["targetId"]
                     self.dedicated_target_id = tid
                     self.owned_target_ids.add(tid)
@@ -113,6 +113,9 @@ class Daemon:
         important on the switch_tab path, where the helper's IPC socket has
         a 5s read timeout.
         """
+        # Keep the renderer active without selecting the tab or restoring Chrome.
+        if sys.platform == "win32" and NAME != "default":
+            await self.cdp.send_raw("Emulation.setFocusEmulationEnabled", {"enabled": True}, session_id=session_id)
         async def enable_one(d):
             try:
                 await asyncio.wait_for(
@@ -360,7 +363,7 @@ class Daemon:
                          and not i.get('subtype') and not i.get('url','').startswith('chrome-extension://')}
                 if pages and pages <= owned:
                     # Create directly on the browser connection, outside task ownership.
-                    replacement = await self.cdp.send_raw('Target.createTarget', {'url':'about:blank'})
+                    replacement = await self.cdp.send_raw('Target.createTarget', {'url':'about:blank', 'background':sys.platform == 'win32'})
                     if not replacement.get('targetId'):
                         raise RuntimeError('No replacement page')
         except Exception as e:

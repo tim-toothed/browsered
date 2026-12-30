@@ -72,7 +72,7 @@ class _TargetTracker:
             # Closing Chrome's final page can terminate the managed browser. Leave a
             # neutral replacement only when this invocation owns every remaining page.
             if not (set(targets) - set(close_ids)):
-                replacement = _helpers.cdp("Target.createTarget", url="about:blank")
+                replacement = _helpers.cdp("Target.createTarget", url="about:blank", background=sys.platform == "win32")
                 replacement_id = self._target_id(replacement)
                 if replacement_id:
                     targets[replacement_id] = {"targetId": replacement_id, "type": "page"}
