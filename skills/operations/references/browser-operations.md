@@ -8,7 +8,7 @@
 
 - After the first unexpected click outcome, check for delayed success. Before retrying, visually inspect `print(inspect_click(x,y))` using viewport CSS coordinates, or `capture_screenshot()` for selector actions. The ring marks the requested point on the CURRENT page, not historical evidence. Compare the hit, overlay and intended control. Re-locate after layout changes. Never repeat a write whose outcome is unknown. Skip captures during sensitive entry.
 
-Before typing into a background tab, call `cdp("Emulation.setFocusEmulationEnabled", enabled=True)` so keyboard input reaches the page. For ordinary form fields use `fill_input` and verify the field value before submitting. If it differs, correct it before clicking Save. Never read back passwords or authentication codes.
+On Linux, before typing into a background tab, call `cdp("Emulation.setFocusEmulationEnabled", enabled=True)` so keyboard input reaches the page. For ordinary form fields use `fill_input` and verify the field value before submitting. If it differs, correct it before clicking Save. Never read back passwords or authentication codes.
 
 Use the task tab unless concurrent pages are needed. Check native selects via `selectedOptions` and editors via visible text. For canvas and icons use `capture_screenshot()` and current CSS coordinates. Check focus before typing. Never press Enter to troubleshoot a focused submit button.
 
@@ -16,7 +16,7 @@ Use absolute browser-host paths. For a visible file input use `upload_file('inpu
 
 ## Cookie banners (experimental)
 
-Browsered checks the main document automatically for known cookie refusals and single informational notices. It skips ambiguous choices. Never accept optional cookies. Selected top-document selectors from DuckDuckGo Autoconsent 19.4.0 (browsered/autoconsent.js, MPL-2.0); no full engine or multistep flows.
+Browsered checks the main document automatically for known cookie refusals and single informational notices. It skips ambiguous choices. Never accept optional cookies.
 
 ## Focused reads, tabs and input
 

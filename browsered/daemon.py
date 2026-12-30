@@ -1,5 +1,6 @@
 """CDP WS holder + IPC relay (Unix socket on POSIX, TCP loopback on Windows). One daemon per BU_NAME."""
 import asyncio, json, os, sys, time, urllib.error, urllib.request
+from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlparse
 from collections import deque
@@ -14,6 +15,13 @@ LOG = str(ipc.log_path(NAME))
 PID = str(ipc.pid_path(NAME))
 BUF = 500
 INTERNAL = ("chrome://", "chrome-untrusted://", "devtools://", "chrome-extension://", "about:")
+
+
+@lru_cache(maxsize=1)
+def _cookie_rules():
+    source = Path(__file__).with_name('autoconsent.js').read_text(encoding='utf8')
+    index = json.loads(Path(__file__).with_name('cookie_index.json').read_text(encoding='utf8'))['domains']
+    return source, index
 
 
 def log(msg):
@@ -144,8 +152,6 @@ class Daemon:
     async def _cookie_pass(self, sid, tid):
         # Short observation window for late CMPs. Never retry a dispatched click.
         try:
-            source = Path(__file__).with_name('autoconsent.js').read_text(encoding='utf8')
-            index = json.loads(Path(__file__).with_name('cookie_index.json').read_text(encoding='utf8'))['domains']
             async def send(method, **params):
                 return await asyncio.wait_for(self.cdp.send_raw(method, params, session_id=sid), 2)
             for delay in (0, .35, 1, 2):
@@ -159,6 +165,7 @@ class Daemon:
                         url = urlparse(frame['url'])
                         if url.scheme not in ('http', 'https') or not url.hostname:
                             return
+                        source, index = _cookie_rules()
                         parts = url.hostname.split('.')
                         selectors = [s for i in range(len(parts)-1) for s in index.get('.'.join(parts[i:]), ())]
                         world = await send('Page.createIsolatedWorld', frameId=frame['id'], worldName='browsered.consent')
